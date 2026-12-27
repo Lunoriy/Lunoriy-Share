@@ -1,0 +1,35 @@
+/* The glass itself comes from the desktop (the liquid-glass extension). These are only the shapes on top of it, the same as in the sibling apps. */
+:root { --accent-bg-color: #99cbff; --accent-fg-color: #0e1c2a; }
+window.share { background-color: rgba(14,18,28,.20); color: #fff; font-size: 15px; border-radius: 15px; }
+window.share.solid { background-color: #1b2130; }
+window.share.maximized { border-radius: 0; }
+.share scrolledwindow, .share viewport { background: none; box-shadow: none; }
+.share undershoot, .share overshoot { background: none; box-shadow: none; }
+.share *:focus-visible { outline: 2px solid rgba(255,255,255,.75); outline-offset: 2px; }
+.dim { color: rgba(255,255,255,.70); }
+.small { font-size: 13px; }
+.num { font-feature-settings: "tnum"; }
+.name { font-weight: 600; }
+.title { font-size: 24px; font-weight: 700; letter-spacing: -.5px; }
+.section { font-size: 18px; font-weight: 700; letter-spacing: -.3px; margin-top: 14px; }
+.apptitle { font-weight: 700; }
+.bad { color: #ffb0a7; }
+.headbar { padding: 11px 14px 11px 20px; }
+.page { padding: 8px 28px 28px 28px; }
+.glass { background: rgba(255,255,255,.08); border-radius: 22px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.10), inset 0 1px 0 rgba(255,255,255,.12); }
+.panel { padding: 18px 20px; }
+.fact { padding: 11px 18px; }
+.spot { min-width: 9px; min-height: 9px; border-radius: 99px; background: rgba(255,255,255,.35); }
+.spot.on { background: #8fe6ad; }
+.drop { padding: 30px 20px; transition: background 220ms; }
+.over .drop { background: rgba(153,203,255,.26); }
+.share entry { background: rgba(255,255,255,.10); border-radius: 99px; padding: 5px 16px; min-height: 28px; color: #fff; box-shadow: none; }
+.share progressbar trough { min-height: 5px; border-radius: 99px; background: rgba(255,255,255,.15); }
+.share progressbar progress { min-height: 5px; border-radius: 99px; background: #fff; }
+.share button.chip { border-radius: 99px; padding: 5px 16px; min-height: 24px; font-weight: 600; color: #fff; background: rgba(255,255,255,.12); border: none; box-shadow: inset 0 1px 0 rgba(255,255,255,.22); transition: background 220ms, transform 380ms cubic-bezier(.3,1.6,.5,1); }
+.share button.chip:hover { background: rgba(255,255,255,.22); }
+.share button.go { border-radius: 99px; padding: 5px 20px; min-height: 28px; font-weight: 700; background: rgba(255,255,255,.90); color: #12161f; border: none; transition: background 220ms, transform 380ms cubic-bezier(.3,1.6,.5,1); }
+.share button.go:hover { background: #fff; }
+.share button.chip:active, .share button.go:active { transform: scale(.94); }
+.share button:disabled { opacity: .5; }
+.share toast { background: rgba(24,29,43,.94); color: #fff; border-radius: 99px; }
