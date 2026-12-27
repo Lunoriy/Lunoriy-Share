@@ -53,6 +53,7 @@ fn good_name(n: &str) -> bool {
         && !n.ends_with('~')
         && !n.ends_with(".part")
         && !n.ends_with(".crdownload")
+        && !n.ends_with(".tmp")
 }
 
 /// Paths come from the other computer, so nothing may lead out of the folder.
@@ -117,6 +118,52 @@ pub fn scan(root: &Path, old: &Index) -> Result<(Index, bool)> {
         }
     }
     Ok((out, unsettled))
+}
+
+/// What was renamed or moved on the other side, as (old, new): a new name there with content that both had under a name that is gone there.
+/// Found out from the lists alone, so it also works when somebody was offline. Nothing can get lost, the content is the same.
+pub fn moved(ours: &Index, theirs: &Index, base: &BTreeMap<String, String>) -> Vec<(String, String)> {
+    let mut left: BTreeMap<&str, Vec<&String>> = BTreeMap::new();
+    for (p, m) in ours {
+        if base.get(p) == Some(&m.h) && !theirs.contains_key(p) {
+            left.entry(&m.h).or_default().push(p);
+        }
+    }
+    let mut out = vec![];
+    if left.is_empty() {
+        return out;
+    }
+    let last = |p: &str| p.rsplit('/').next().unwrap_or("").to_string();
+    for (p, m) in theirs {
+        if ours.contains_key(p) || base.get(p) == Some(&m.h) {
+            continue;
+        }
+        if let Some(l) = left.get_mut(m.h.as_str()).filter(|l| !l.is_empty()) {
+            let i = l.iter().position(|o| last(o) == last(p)).unwrap_or(0); // the same name in another folder fits best
+            out.push((l.remove(i).clone(), p.clone()));
+        }
+    }
+    out
+}
+
+/// Moves a file inside the folder, only if it is still the known version and the new name is free.
+pub fn relocate(root: &Path, from: &str, to: &str, known: &Meta) -> Result<()> {
+    let a = place(root, from, false)?;
+    let m = fs::symlink_metadata(&a)?;
+    if !m.is_file() || stamp(&m) != (known.s, known.m) {
+        bail!("changed here meanwhile");
+    }
+    let b = place(root, to, true)?;
+    if fs::symlink_metadata(&b).is_ok() {
+        bail!("the name is taken");
+    }
+    fs::rename(&a, &b)?;
+    let mut d = a.parent();
+    while let Some(p) = d.filter(|p| *p != root && p.starts_with(root)) {
+        if fs::remove_dir(p).is_err() { break; } // only goes away when it is empty
+        d = p.parent();
+    }
+    Ok(())
 }
 
 /// The real place of a path. No folder on the way may be a link.
@@ -207,6 +254,36 @@ mod tests {
             assert_eq!(decide(Some(&a), &b, base), Action::KeepBoth);
             assert_eq!(decide(Some(&b), &a, base), Action::Nothing);
         }
+    }
+
+    #[test]
+    fn moves() {
+        let ix = |l: &[(&str, &str)]| l.iter().map(|(p, h)| (p.to_string(), m(h, 1))).collect::<Index>();
+        let bs = |l: &[(&str, &str)]| l.iter().map(|(p, h)| (p.to_string(), h.to_string())).collect::<BTreeMap<_, _>>();
+        let mv = |a: &str, b: &str| vec![(a.to_string(), b.to_string())];
+        assert_eq!(moved(&ix(&[("a", "x")]), &ix(&[("b", "x")]), &bs(&[("a", "x")])), mv("a", "b"));
+        assert!(moved(&ix(&[("a", "x")]), &ix(&[("b", "x")]), &bs(&[])).is_empty()); // never had it in common
+        assert!(moved(&ix(&[("a", "x")]), &ix(&[("a", "x"), ("b", "x")]), &bs(&[("a", "x")])).is_empty()); // a copy
+        assert!(moved(&ix(&[("a", "x")]), &ix(&[("b", "y")]), &bs(&[("a", "x")])).is_empty());
+        assert!(moved(&ix(&[("a", "x")]), &ix(&[("b", "x")]), &bs(&[("a", "x"), ("b", "x")])).is_empty()); // deleted b ourselves: no way back and forth
+        assert_eq!(moved(&ix(&[("d/1", "x"), ("d/2", "x")]), &ix(&[("e/2", "x")]), &bs(&[("d/1", "x"), ("d/2", "x")])), mv("d/2", "e/2"));
+    }
+
+    #[test]
+    fn moving_overwrites_nothing() {
+        let d = dir("move");
+        fs::create_dir_all(d.join("o/p")).unwrap();
+        fs::write(d.join("o/p/a"), "a").unwrap();
+        fs::write(d.join("b"), "b").unwrap();
+        let (s, t) = stamp(&fs::metadata(d.join("o/p/a")).unwrap());
+        let k = Meta { h: "h".into(), s, m: t };
+        assert!(relocate(&d, "o/p/a", "b", &k).is_err());
+        assert!(relocate(&d, "o/p/a", "../c", &k).is_err());
+        assert!(relocate(&d, "o/p/a", "c", &m("h", 1)).is_err());
+        relocate(&d, "o/p/a", "n/c", &k).unwrap();
+        assert!(d.join("n/c").exists() && !d.join("o").exists());
+        assert_eq!(fs::read_to_string(d.join("b")).unwrap(), "b");
+        let _ = fs::remove_dir_all(d);
     }
 
     #[test]

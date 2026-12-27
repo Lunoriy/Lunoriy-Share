@@ -21,8 +21,25 @@ window.share.maximized { border-radius: 0; }
 .fact { padding: 11px 18px; }
 .spot { min-width: 9px; min-height: 9px; border-radius: 99px; background: rgba(255,255,255,.35); }
 .spot.on { background: #8fe6ad; }
-.drop { padding: 30px 20px; transition: background 220ms; }
-.over .drop { background: rgba(153,203,255,.26); }
+.headbar { padding-left: 14px; }
+.share button.tab { background: none; border: none; box-shadow: none; border-radius: 99px; padding: 4px 16px; min-height: 28px; font-weight: 600; color: rgba(255,255,255,.75); transition: background 220ms, color 220ms; }
+.share button.tab:hover { color: #fff; }
+.share button.tab.on { color: #fff; background: rgba(255,255,255,.16); }
+.pathbar { padding: 2px 20px 12px 20px; }
+.share button.round { border-radius: 99px; min-width: 34px; min-height: 34px; padding: 0; color: #fff; background: rgba(255,255,255,.12); border: none; box-shadow: none; }
+.share button.crumb { background: none; border: none; box-shadow: none; border-radius: 99px; padding: 4px 11px; min-height: 26px; color: #fff; font-weight: 600; }
+.share button.crumb:hover { background: rgba(255,255,255,.12); }
+.browser { margin: 0 20px 10px 20px; transition: background 220ms; }
+.browser.over, .share button.crumb.over { background: rgba(153,203,255,.26); }
+.busy { margin: 0 20px 12px 20px; }
+listview.files { background: none; color: #fff; padding: 6px; }
+listview.files > row { border-radius: 14px; padding: 0; margin: 1px 0; transition: background 140ms; }
+listview.files > row:hover { background: rgba(255,255,255,.07); }
+listview.files > row:selected { background: rgba(153,203,255,.28); }
+.file { padding: 8px 14px; border-radius: 14px; }
+.file.over { background: rgba(153,203,255,.34); }
+listview.files > rubberband { background: rgba(153,203,255,.2); border: 1px solid rgba(153,203,255,.6); border-radius: 6px; }
+popover.sharemenu button.entry { font-weight: 400; padding: 6px 14px; border-radius: 9px; }
 .share entry { background: rgba(255,255,255,.10); border-radius: 99px; padding: 5px 16px; min-height: 28px; color: #fff; box-shadow: none; }
 .share progressbar trough { min-height: 5px; border-radius: 99px; background: rgba(255,255,255,.15); }
 .share progressbar progress { min-height: 5px; border-radius: 99px; background: #fff; }

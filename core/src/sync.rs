@@ -78,6 +78,10 @@ pub struct App {
     quiet: bool,
     /// Something to save that can wait a moment: after a crash it is found out again
     dirty: AtomicBool,
+    /// The folder was read at least once: before that our list is empty and says nothing
+    scanned: AtomicBool,
+    /// Sent, but not yet seen in the list of the other side: they may still refuse it
+    given: Mutex<HashMap<(String, String), String>>,
 }
 
 fn now() -> u64 { SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) }
@@ -174,7 +178,7 @@ impl App {
         let app = Arc::new(Self {
             dir, ep, st: Mutex::new(st), files: Default::default(), version: watch::Sender::new(0), changed: watch::Sender::new(0), rescan: Notify::new(),
             live: Default::default(), dialing: Default::default(), moves: Default::default(), past: Default::default(), busy: Default::default(), problem: Default::default(),
-            quiet: std::env::var_os("LUNORIY_SHARE_QUIET").is_some(), dirty: AtomicBool::new(false),
+            quiet: std::env::var_os("LUNORIY_SHARE_QUIET").is_some(), dirty: AtomicBool::new(false), scanned: AtomicBool::new(false), given: Default::default(),
         });
         app.save()?;
         tokio::spawn(app.clone().watch_folder());
@@ -306,6 +310,7 @@ impl App {
             st.folder = p;
             for q in st.peers.values_mut() { q.base.clear(); } // another folder has no common past
             files.clear();
+            self.scanned.store(false, Relaxed);
         }
         self.save()?;
         for (_, l) in lock(&self.live).drain() { l.conn.close(2u32.into(), b"folder"); } // begin anew
@@ -336,8 +341,9 @@ impl App {
                 Ok(Ok((new, unsettled))) => {
                     if unsettled { pause = Duration::from_millis(400); }
                     let mut files = lock(&self.files);
+                    if self.folder() == folder && new == old { self.scanned.store(true, Relaxed); }
                     if self.folder() == folder && new != old {
-                        if *files == old { *files = new; } else { pause = Duration::from_millis(50); } // a download came in between, look again
+                        if *files == old { *files = new; self.scanned.store(true, Relaxed); } else { pause = Duration::from_millis(50); } // a download came in between, look again
                         drop(files);
                         self.version.send_modify(|v| *v += 1);
                         self.touch();
@@ -389,7 +395,7 @@ impl App {
                 let app = self.clone();
                 tokio::spawn(async move {
                     let conn = match id.parse::<EndpointId>() {
-                        Ok(p) => timeout(Duration::from_secs(20), app.ep.connect(p, SYNC)).await.ok().and_then(|r| r.ok()),
+                        Ok(p) => timeout(Duration::from_secs(10), app.ep.connect(p, SYNC)).await.ok().and_then(|r| r.ok()),
                         Err(_) => None,
                     };
                     let begun = Instant::now();
@@ -409,6 +415,7 @@ impl App {
         self.touch();
         let _ = self.clone().talk(conn.clone(), id.clone(), caller, remote).await;
         conn.close(0u32.into(), b"bye");
+        lock(&self.given).retain(|(who, _), _| *who != id);
         {
             let mut live = lock(&self.live);
             if live.get(&id).is_some_and(|l| l.conn.stable_id() == conn.stable_id()) { live.remove(&id); }
@@ -417,6 +424,7 @@ impl App {
     }
 
     async fn talk(self: Arc<Self>, conn: Connection, id: String, caller: bool, remote: Arc<Mutex<Index>>) -> Result<()> {
+        while !self.scanned.load(Relaxed) { sleep(Duration::from_millis(50)).await; }
         let (mut s, mut r) = if caller { conn.open_bi().await? } else { timeout(Duration::from_secs(20), conn.accept_bi()).await?? };
         let news = Arc::new(Notify::new());
         let tell = async {
@@ -489,7 +497,8 @@ impl App {
             shown.at(done);
         }
         s.finish()?;
-        if s.stopped().await?.is_none() { self.remember(&w.path, &id, meta.s, false); }
+        if s.stopped().await?.is_none() {
+            lock(&self.given).insert((id.clone(), w.path.clone()), meta.h.clone()); self.remember(&w.path, &id, meta.s, false); }
         Ok(())
     }
 
@@ -507,6 +516,7 @@ impl App {
         let (mut active, mut got) = (HashSet::new(), Vec::<String>::new());
         loop {
             let (theirs, mut agreed) = (lock(remote).clone(), false);
+            if !theirs.is_empty() { self.follow(id, &theirs, &active); }
             failed.retain(|_, t| t.elapsed() < Duration::from_secs(20));
             {
                 let files = lock(&self.files).clone();
@@ -546,6 +556,42 @@ impl App {
                 _ = news.notified() => {}
                 _ = sleep(Duration::from_secs(3)) => {}
             }
+        }
+    }
+
+    /// Renames here what was renamed on the other side.
+    fn follow(&self, id: &str, theirs: &Index, active: &HashSet<String>) {
+        let mut any = false;
+        {
+            let mut files = lock(&self.files);
+            let mut st = lock(&self.st);
+            let folder = st.folder.clone();
+            let Some(p) = st.peers.get_mut(id) else { return };
+            // Their list shows what we sent: now both had it, even if it was renamed here since
+            lock(&self.given).retain(|(who, path), h| {
+                let there = who == id && theirs.get(path).is_some_and(|m| m.h == *h);
+                if there { p.base.insert(path.clone(), h.clone()); }
+                !there
+            });
+            // a name that neither side has any more is free for a new beginning
+            let before = p.base.len();
+            p.base.retain(|k, _| files.contains_key(k) || theirs.contains_key(k));
+            if p.base.len() != before { self.dirty.store(true, Relaxed); }
+            for (from, to) in files::moved(&files, theirs, &p.base) {
+                if active.contains(&to) || active.contains(&from) { continue; }
+                let Some(m) = files.get(&from).cloned() else { continue };
+                if files::relocate(&folder, &from, &to, &m).is_err() { continue; } // then it simply comes as a new file
+                files.remove(&from);
+                p.base.remove(&from);
+                p.base.insert(to.clone(), m.h.clone());
+                files.insert(to, m);
+                any = true;
+            }
+        }
+        if any {
+            self.dirty.store(true, Relaxed);
+            self.version.send_modify(|v| *v += 1);
+            self.touch();
         }
     }
 

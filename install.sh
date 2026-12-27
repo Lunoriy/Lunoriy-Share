@@ -2,7 +2,7 @@
 # Installs Lunoriy Share for the current user, no root needed. --build compiles the core here, --remove takes everything but your files, key and settings away.
 set -eu
 cd "$(dirname "$0")"
-version=0.1.0
+version=0.2.0
 id=io.github.lunoriy.Share
 data="${XDG_DATA_HOME:-$HOME/.local/share}"; app="$data/lunoriy-share/app"; bin="$HOME/.local/bin/lunoriy-share"; desktop="$data/applications/$id.desktop"; icon="$data/icons/hicolor/scalable/apps/$id.svg"
 glass="$data/icons/GlasIcons/scalable/apps/$id.svg"; unit="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/lunoriy-share.service"
