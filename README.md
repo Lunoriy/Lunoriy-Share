@@ -33,6 +33,5 @@ In the terminal: `lunoriy-share invite`, `join <code>`, `status`, `folder <path>
 
 ## For developers
 - `core/src/files.rs` folder and decisions, `core/src/sync.rs` connections and transfers, `lunoriyshare/app.py` the window, `lunoriyshare/files.py` the file manager. They talk through a socket in `~/.local/share/lunoriy-share`.
-- Tests: `cargo test` in `core`, `python3 tests/test_sync.py <core>` (real pairs over the internet), `tests/headless.sh 1200x900 python3 tests/shots.py <core> <folder>` (window)
 
 MIT, see [LICENSE](LICENSE).
